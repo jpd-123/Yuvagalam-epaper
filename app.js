@@ -77,7 +77,7 @@ app.post('/api/upload', upload.single('pdf'), async (req, res) => {
     res.json({ success: true, url: fileUrl, filename: req.file.filename });
 });
 
-// WhatsApp Dynamic Link Meta Tags Route
+// WhatsApp Dynamic Link Meta Tags Route (మన లోగో ప్రివ్యూ కోసం)
 app.get('/', (req, res) => {
     const pdfFile = req.query.pdf;
     const indexPath = path.join(__dirname, 'index.html');
@@ -88,13 +88,11 @@ app.get('/', (req, res) => {
         }
 
         if (pdfFile) {
-            const previewExists = fs.existsSync(path.join(__dirname, 'latest-page1.png'));
-            const imageFile = previewExists ? 'latest-page1.png' : 'yuvagalam-logo.png';
             const versionTag = encodeURIComponent(pdfFile);
-            const dynamicOgImage = `https://${req.get('host')}/${imageFile}?v=${versionTag}`;
+            const dynamicOgImage = `https://${req.get('host')}/yuvagalam-logo.jpg?v=${versionTag}`;
 
             let updatedHtml = htmlData.replaceAll(
-                'https://yuvagalam-epaper.onrender.com/yuvagalam-logo.png',
+                'https://yuvagalam-epaper.onrender.com/yuvagalam-logo.jpg',
                 dynamicOgImage
             );
             return res.send(updatedHtml);
