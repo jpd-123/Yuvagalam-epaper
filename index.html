@@ -94,13 +94,33 @@
             transform: translateX(-50%);
             background-color: #1e293b;
             color: #ffffff;
-            padding: 10px 18px;
-            border-radius: 8px;
+            padding: 12px 18px;
+            border-radius: 10px;
             font-size: 14px;
             font-weight: bold;
             z-index: 2000;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+            box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+            max-width: 94%;
+            width: auto;
         }
+        .toast-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .toast-btn {
+            border: none;
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            color: #ffffff;
+        }
+        .toast-open-btn { background-color: #0ea5e9; }
+        .toast-share-btn { background-color: #25D366; }
         
         #pages-container {
             display: flex;
@@ -203,16 +223,66 @@
         let activeCropBox = null;
         let currentFileName = "";
         let toastTimer = null;
+        let lastDownloadedBlob = null;
+        let lastDownloadedUrl = null;
+        let lastDownloadedFileName = "";
 
         function showToast(msg, duration) {
             const toast = document.getElementById('download-toast');
             if (!toast) return;
-            toast.innerText = msg;
+            toast.innerHTML = '<span>' + msg + '</span>';
             toast.style.display = 'block';
             if (toastTimer) clearTimeout(toastTimer);
+            if (duration && duration > 0) {
+                toastTimer = setTimeout(() => {
+                    toast.style.display = 'none';
+                }, duration);
+            }
+        }
+
+        function showDownloadReadyActions(fileName) {
+            const toast = document.getElementById('download-toast');
+            if (!toast) return;
+            if (toastTimer) clearTimeout(toastTimer);
+            toast.innerHTML =
+                '<div class="toast-row">' +
+                    '<span>✅ డౌన్‌లోడ్ పూర్తయింది!</span>' +
+                    '<button type="button" class="toast-btn toast-open-btn" onclick="openDownloadedClip()">👁️ ఓపెన్</button>' +
+                    '<button type="button" class="toast-btn toast-share-btn" onclick="shareDownloadedClip()">📤 షేర్</button>' +
+                '</div>';
+            toast.style.display = 'block';
             toastTimer = setTimeout(() => {
                 toast.style.display = 'none';
-            }, duration || 3000);
+            }, 10000);
+        }
+
+        function openDownloadedClip() {
+            if (lastDownloadedUrl) {
+                window.open(lastDownloadedUrl, '_blank');
+            } else {
+                alert("ఓపెన్ చేయడానికి క్లిప్పింగ్ అందుబాటులో లేదు.");
+            }
+        }
+
+        async function shareDownloadedClip() {
+            if (!lastDownloadedBlob) {
+                alert("షేర్ చేయడానికి క్లిప్పింగ్ అందుబాటులో లేదు.");
+                return;
+            }
+            const shareFile = new File([lastDownloadedBlob], lastDownloadedFileName || "yuvagalam-news-clip.png", { type: "image/png" });
+            if (navigator.canShare && navigator.canShare({ files: [shareFile] })) {
+                try {
+                    await navigator.share({
+                        files: [shareFile],
+                        title: 'యువగళం వార్త',
+                        text: 'యువగళం ప్రతినిధి ... ✍️'
+                    });
+                } catch (err) {
+                    console.log('Share cancelled or failed', err);
+                }
+            } else if (lastDownloadedUrl) {
+                window.open(lastDownloadedUrl, '_blank');
+            }
         }
 
         window.addEventListener('DOMContentLoaded', () => {
@@ -482,7 +552,7 @@
             }
 
             if (actionType === 'download') {
-                showToast("డౌన్‌లోడ్ అవుతోంది... వేచి ఉండండి.", 4000);
+                showToast("డౌన్‌లోడ్ అవుతోంది... వేచి ఉండండి.", 5000);
             }
 
             const scaleRatio = activeCanvas.width / activeCanvas.clientWidth;
@@ -495,7 +565,6 @@
                 cropH = parseFloat(activeCropBox.style.height) * scaleRatio;
             }
 
-            // చాలా పెద్ద క్రాప్ అయితే వేగం కోసం గరిష్ట వెడల్పు 1600px కి పరిమితం చేస్తుంది
             const maxOutputWidth = 1600;
             const exportScale = cropW > maxOutputWidth ? (maxOutputWidth / cropW) : 1;
             const outW = Math.round(cropW * exportScale);
@@ -570,50 +639,58 @@
                     0, dynamicHeaderHeight, outW, outH
                 );
 
+                // బ్లూ కలర్ బోర్డర్ మందం 16px కి పెంచబడింది
                 outCtx.strokeStyle = '#007bff';
-                outCtx.lineWidth = 8;
+                outCtx.lineWidth = 16;
                 outCtx.strokeRect(0, 0, outputCanvas.width, outputCanvas.height);
 
                 outputCanvas.toBlob(async (blob) => {
                     if (!blob) return;
-                    const file = new File([blob], "yuvagalam-news-clip.png", { type: "image/png" });
+
+                    const uniqueClipName = "yuvagalam-news-clip-" + Date.now() + ".png";
+                    lastDownloadedBlob = blob;
+                    lastDownloadedFileName = uniqueClipName;
+
+                    if (lastDownloadedUrl) {
+                        URL.revokeObjectURL(lastDownloadedUrl);
+                    }
+                    lastDownloadedUrl = URL.createObjectURL(blob);
+
+                    const file = new File([blob], uniqueClipName, { type: "image/png" });
 
                     if (actionType === 'download') {
-                        const blobUrl = URL.createObjectURL(blob);
                         const link = document.createElement('a');
                         link.style.display = 'none';
-                        link.href = blobUrl;
-                        link.download = 'yuvagalam-news-clip.png';
+                        link.href = lastDownloadedUrl;
+                        link.download = uniqueClipName;
                         document.body.appendChild(link);
                         link.click();
                         setTimeout(() => {
                             document.body.removeChild(link);
-                            URL.revokeObjectURL(blobUrl);
-                            showToast("డౌన్‌లోడ్ పూర్తయింది!", 2000);
-                        }, 1500);
+                            showDownloadReadyActions(uniqueClipName);
+                        }, 400);
                     } else if (actionType === 'whatsapp') {
                         if (navigator.canShare && navigator.canShare({ files: [file] })) {
                             try {
                                 await navigator.share({
-                                files: [file],
-                                title: 'యువగళం వార్త',
-                                text: 'యువగళం దినపత్రిక నుండి సేకరించిన వార్త కట్టింగ్.'
-                            });
+                                    files: [file],
+                                    title: 'యువగళం వార్త',
+                                    text: 'యువగళం ప్రతినిధి ... ✍️'
+                                });
                             } catch (err) {
                                 console.log('Share failed', err);
                             }
                         } else {
-                            const blobUrl = URL.createObjectURL(blob);
                             const link = document.createElement('a');
                             link.style.display = 'none';
-                            link.href = blobUrl;
-                            link.download = 'yuvagalam-news-clip.png';
+                            link.href = lastDownloadedUrl;
+                            link.download = uniqueClipName;
                             document.body.appendChild(link);
                             link.click();
                             setTimeout(() => {
                                 document.body.removeChild(link);
-                                URL.revokeObjectURL(blobUrl);
-                            }, 1500);
+                                showDownloadReadyActions(uniqueClipName);
+                            }, 400);
                             alert("ఇమేజ్ డౌన్‌లోడ్ చేయబడింది. దాన్ని WhatsApp లో షేర్ చేయండి.");
                         }
                     }
