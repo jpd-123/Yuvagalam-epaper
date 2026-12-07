@@ -545,7 +545,16 @@
             });
         }
 
-        function exportSelectedNews(actionType) {
+        function loadImageSafe(src) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => resolve(null);
+                img.src = src;
+            });
+        }
+
+        async function exportSelectedNews(actionType) {
             if (!activeCanvas) {
                 alert("దయచేసి ఈ-పేపర్ లోడ్ చేయండి.");
                 return;
@@ -570,7 +579,7 @@
             const outW = Math.round(cropW * exportScale);
             const outH = Math.round(cropH * exportScale);
 
-            const dynamicHeaderHeight = Math.round(Math.max(160, Math.min(outW * 0.45, 320)));
+            const dynamicHeaderHeight = Math.round(Math.max(170, Math.min(outW * 0.45, 340)));
             const outputCanvas = document.createElement('canvas');
             const outCtx = outputCanvas.getContext('2d');
 
@@ -580,85 +589,136 @@
             outputCanvas.width = outW;
             outputCanvas.height = outH + dynamicHeaderHeight;
 
-            const logo = new Image();
-            logo.src = 'yuvagalam-logo.jpg';
+            const [logoImg, adImg] = await Promise.all([
+                loadImageSafe('yuvagalam-logo.jpg'),
+                loadImageSafe('AD.jpg')
+            ]);
 
-            logo.onload = function() {
-                generateCanvas(logo);
-            };
+            outCtx.fillStyle = '#ffffff';
+            outCtx.fillRect(0, 0, outputCanvas.width, outputCanvas.height);
 
-            logo.onerror = function() {
-                generateCanvas(null);
-            };
+            const lineH = 4;
+            const headerContentBottom = dynamicHeaderHeight - (lineH * 3) - 8;
+            const topPad = 10;
+            const maxContentH = Math.max(60, headerContentBottom - topPad);
 
-            function generateCanvas(logoImg) {
-                outCtx.fillStyle = '#ffffff';
-                outCtx.fillRect(0, 0, outputCanvas.width, outputCanvas.height);
+            if (adImg && logoImg) {
+                // ఎడమ వైపున యాడ్ (AD.jpg), కుడి/మధ్య భాగంలో లోగో (yuvagalam-logo.jpg)
+                const gap = 14;
+                const sidePad = 14;
+                const usableW = outputCanvas.width - (sidePad * 2) - gap;
+                const adMaxW = usableW * 0.34;
+                const logoMaxW = usableW * 0.66;
 
-                if (logoImg) {
-                    const padding = 12;
-                    const maxW = outputCanvas.width - (padding * 2);
-                    const maxH = dynamicHeaderHeight - 30 - (padding * 2);
-                    const logoAspectRatio = logoImg.width / logoImg.height;
+                // 1. Draw AD on Top Left
+                const adRatio = adImg.width / adImg.height;
+                let adDrawW = adMaxW;
+                let adDrawH = adDrawW / adRatio;
+                if (adDrawH > maxContentH) {
+                    adDrawH = maxContentH;
+                    adDrawW = adDrawH * adRatio;
+                }
+                const adX = sidePad + (adMaxW - adDrawW) / 2;
+                const adY = topPad + (maxContentH - adDrawH) / 2;
+                outCtx.drawImage(adImg, adX, adY, adDrawW, adDrawH);
 
-                    let drawWidth = maxW;
-                    let drawHeight = drawWidth / logoAspectRatio;
+                // 2. Draw Logo on Right/Center
+                const logoAreaLeft = sidePad + adMaxW + gap;
+                const logoRatio = logoImg.width / logoImg.height;
+                let logoDrawW = logoMaxW;
+                let logoDrawH = logoDrawW / logoRatio;
+                if (logoDrawH > maxContentH) {
+                    logoDrawH = maxContentH;
+                    logoDrawW = logoDrawH * logoRatio;
+                }
+                const logoX = logoAreaLeft + (logoMaxW - logoDrawW) / 2;
+                const logoY = topPad + (maxContentH - logoDrawH) / 2;
+                outCtx.drawImage(logoImg, logoX, logoY, logoDrawW, logoDrawH);
+            } else if (logoImg) {
+                // యాడ్ అందుబాటులో లేకపోతే లోగో మాత్రమే సెంటర్‌లో
+                const padding = 12;
+                const maxW = outputCanvas.width - (padding * 2);
+                const logoAspectRatio = logoImg.width / logoImg.height;
 
-                    if (drawHeight > maxH) {
-                        drawHeight = maxH;
-                        drawWidth = drawHeight * logoAspectRatio;
-                    }
+                let drawWidth = maxW;
+                let drawHeight = drawWidth / logoAspectRatio;
 
-                    const drawX = (outputCanvas.width - drawWidth) / 2;
-                    const drawY = 10 + (maxH - drawHeight) / 2;
-                    outCtx.drawImage(logoImg, drawX, drawY, drawWidth, drawHeight);
-                } else {
-                    outCtx.fillStyle = '#cc0000';
-                    outCtx.font = 'bold 32px Arial';
-                    outCtx.textAlign = 'center';
-                    outCtx.fillText('యువగళం ఈ-పేపర్', outputCanvas.width / 2, dynamicHeaderHeight / 2);
+                if (drawHeight > maxContentH) {
+                    drawHeight = maxContentH;
+                    drawWidth = drawHeight * logoAspectRatio;
                 }
 
-                const lineH = 4;
-                let currentY = dynamicHeaderHeight - (lineH * 3);
-                
-                outCtx.fillStyle = '#cc0000'; 
-                outCtx.fillRect(0, currentY, outputCanvas.width, lineH);
-                currentY += lineH;
+                const drawX = (outputCanvas.width - drawWidth) / 2;
+                const drawY = topPad + (maxContentH - drawHeight) / 2;
+                outCtx.drawImage(logoImg, drawX, drawY, drawWidth, drawHeight);
+            } else {
+                outCtx.fillStyle = '#cc0000';
+                outCtx.font = 'bold 32px Arial';
+                outCtx.textAlign = 'center';
+                outCtx.fillText('యువగళం ఈ-పేపర్', outputCanvas.width / 2, dynamicHeaderHeight / 2);
+            }
 
-                outCtx.fillStyle = '#ffffff'; 
-                outCtx.fillRect(0, currentY, outputCanvas.width, lineH);
-                currentY += lineH;
+            let currentY = dynamicHeaderHeight - (lineH * 3);
+            
+            outCtx.fillStyle = '#cc0000'; 
+            outCtx.fillRect(0, currentY, outputCanvas.width, lineH);
+            currentY += lineH;
 
-                outCtx.fillStyle = '#007bff'; 
-                outCtx.fillRect(0, currentY, outputCanvas.width, lineH);
+            outCtx.fillStyle = '#ffffff'; 
+            outCtx.fillRect(0, currentY, outputCanvas.width, lineH);
+            currentY += lineH;
 
-                outCtx.drawImage(
-                    activeCanvas,
-                    cropX, cropY, cropW, cropH,
-                    0, dynamicHeaderHeight, outW, outH
-                );
+            outCtx.fillStyle = '#007bff'; 
+            outCtx.fillRect(0, currentY, outputCanvas.width, lineH);
 
-                // బ్లూ కలర్ బోర్డర్ మందం 16px కి పెంచబడింది
-                outCtx.strokeStyle = '#007bff';
-                outCtx.lineWidth = 16;
-                outCtx.strokeRect(0, 0, outputCanvas.width, outputCanvas.height);
+            outCtx.drawImage(
+                activeCanvas,
+                cropX, cropY, cropW, cropH,
+                0, dynamicHeaderHeight, outW, outH
+            );
 
-                outputCanvas.toBlob(async (blob) => {
-                    if (!blob) return;
+            // బ్లూ కలర్ బోర్డర్ మందం 16px
+            outCtx.strokeStyle = '#007bff';
+            outCtx.lineWidth = 16;
+            outCtx.strokeRect(0, 0, outputCanvas.width, outputCanvas.height);
 
-                    const uniqueClipName = "yuvagalam-news-clip-" + Date.now() + ".png";
-                    lastDownloadedBlob = blob;
-                    lastDownloadedFileName = uniqueClipName;
+            outputCanvas.toBlob(async (blob) => {
+                if (!blob) return;
 
-                    if (lastDownloadedUrl) {
-                        URL.revokeObjectURL(lastDownloadedUrl);
-                    }
-                    lastDownloadedUrl = URL.createObjectURL(blob);
+                const uniqueClipName = "yuvagalam-news-clip-" + Date.now() + ".png";
+                lastDownloadedBlob = blob;
+                lastDownloadedFileName = uniqueClipName;
 
-                    const file = new File([blob], uniqueClipName, { type: "image/png" });
+                if (lastDownloadedUrl) {
+                    URL.revokeObjectURL(lastDownloadedUrl);
+                }
+                lastDownloadedUrl = URL.createObjectURL(blob);
 
-                    if (actionType === 'download') {
+                const file = new File([blob], uniqueClipName, { type: "image/png" });
+
+                if (actionType === 'download') {
+                    const link = document.createElement('a');
+                    link.style.display = 'none';
+                    link.href = lastDownloadedUrl;
+                    link.download = uniqueClipName;
+                    document.body.appendChild(link);
+                    link.click();
+                    setTimeout(() => {
+                        document.body.removeChild(link);
+                        showDownloadReadyActions(uniqueClipName);
+                    }, 400);
+                } else if (actionType === 'whatsapp') {
+                    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                        try {
+                            await navigator.share({
+                                files: [file],
+                                title: 'యువగళం వార్త',
+                                text: 'యువగళం ప్రతినిధి ... ✍️'
+                            });
+                        } catch (err) {
+                            console.log('Share failed', err);
+                        }
+                    } else {
                         const link = document.createElement('a');
                         link.style.display = 'none';
                         link.href = lastDownloadedUrl;
@@ -669,33 +729,10 @@
                             document.body.removeChild(link);
                             showDownloadReadyActions(uniqueClipName);
                         }, 400);
-                    } else if (actionType === 'whatsapp') {
-                        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                            try {
-                                await navigator.share({
-                                    files: [file],
-                                    title: 'యువగళం వార్త',
-                                    text: 'యువగళం ప్రతినిధి ... ✍️'
-                                });
-                            } catch (err) {
-                                console.log('Share failed', err);
-                            }
-                        } else {
-                            const link = document.createElement('a');
-                            link.style.display = 'none';
-                            link.href = lastDownloadedUrl;
-                            link.download = uniqueClipName;
-                            document.body.appendChild(link);
-                            link.click();
-                            setTimeout(() => {
-                                document.body.removeChild(link);
-                                showDownloadReadyActions(uniqueClipName);
-                            }, 400);
-                            alert("ఇమేజ్ డౌన్‌లోడ్ చేయబడింది. దాన్ని WhatsApp లో షేర్ చేయండి.");
-                        }
+                        alert("ఇమేజ్ డౌన్‌లోడ్ చేయబడింది. దాన్ని WhatsApp లో షేర్ చేయండి.");
                     }
-                }, 'image/png', 0.85);
-            }
+                }
+            }, 'image/png', 0.85);
         }
 
         function shareFullEpaper() {
